@@ -54,7 +54,7 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./telemetria/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./telemetry/prometheus.yml:/etc/prometheus/prometheus.yml:ro
 
   # ---------------------------------------------------------------------------
   # 5. DASHBOARDS EM TEMPO REAL: Grafana
@@ -69,8 +69,8 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - ./telemetria/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
-      - ./telemetria/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./telemetry/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./telemetry/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
     depends_on:
       - telemetria-prometheus
 

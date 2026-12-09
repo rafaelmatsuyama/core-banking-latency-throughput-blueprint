@@ -98,7 +98,7 @@ k6 run scripts/lab1a.js
 ├── db/                    # PostgreSQL schema and initial seed (150k+ transactions)
 ├── labs/                  # 8 bilingual hands-on lab guides (Lab 01A to Lab 04B)
 ├── scripts/               # k6 load testing scenarios in JavaScript
-└── telemetria/            # Prometheus scrape config and Grafana dashboards
+└── telemetry/             # Prometheus scrape config and Grafana dashboards
 ```
 
 ---
