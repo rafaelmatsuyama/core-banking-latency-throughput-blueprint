@@ -53,7 +53,7 @@ docker compose ps
 curl -i http://localhost:8080/actuator/health
 
 # Lightweight balance lookup (< 5ms)
-curl -i http://localhost:8080/api/v1/contas/1001/saldo
+curl -i http://localhost:8080/api/v1/accounts/1001/balance
 
 # Run baseline k6 load test
 k6 run scripts/lab1a.js
@@ -69,7 +69,7 @@ k6 run scripts/lab1a.js
 | **01. Measurement** | Lab 01B | Concurrent load & `P99` SLO breach | `scripts/lab1b.js` | [🇺🇸 EN](labs/lab01b-baseline-slo/Lab%2001B%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab01b-baseline-slo/Lab%2001B%20-%20Roteiro%20Aluno.md) |
 | **02. Diagnostics** | Lab 02A | Distributed tracing with `OTel` & `Jaeger` | `scripts/lab1b.js` | [🇺🇸 EN](labs/lab02a-tracing-jaeger/Lab%2002A%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab02a-tracing-jaeger/Lab%2002A%20-%20Roteiro%20Aluno.md) |
 | **02. Diagnostics** | Lab 02B | PostgreSQL root-cause (`EXPLAIN ANALYZE`) | — | [🇺🇸 EN](labs/lab02b-explain-postgresql/Lab%2002B%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab02b-explain-postgresql/Lab%2002B%20-%20Roteiro%20Aluno.md) |
-| **03. Optimization** | Lab 03A | Composite index `(conta_id, data_transacao)` | `scripts/lab3a.js` | [🇺🇸 EN](labs/lab03a-indices-postgresql/Lab%2003A%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab03a-indices-postgresql/Lab%2003A%20-%20Roteiro%20Aluno.md) |
+| **03. Optimization** | Lab 03A | Composite index `(account_id, transaction_date)` | `scripts/lab3a.js` | [🇺🇸 EN](labs/lab03a-indices-postgresql/Lab%2003A%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab03a-indices-postgresql/Lab%2003A%20-%20Roteiro%20Aluno.md) |
 | **03. Optimization** | Lab 03B | `Cache-Aside` pattern with `Redis 7` | `scripts/lab3b.js` | [🇺🇸 EN](labs/lab03b-cache-redis/Lab%2003B%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab03b-cache-redis/Lab%2003B%20-%20Roteiro%20Aluno.md) |
 | **04. Hardening** | Lab 04A | `HikariCP` pool starvation & tuning | `scripts/lab4a.js` | [🇺🇸 EN](labs/lab04a-pool-hikaricp/Lab%2004A%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab04a-pool-hikaricp/Lab%2004A%20-%20Roteiro%20Aluno.md) |
 | **04. Hardening** | Lab 04B | Edge protection (`Token Bucket` Rate Limit) | `scripts/lab4b.js` | [🇺🇸 EN](labs/lab04b-rate-limiting/Lab%2004B%20-%20Student%20Guide.md) • [🇧🇷 PT-BR](labs/lab04b-rate-limiting/Lab%2004B%20-%20Roteiro%20Aluno.md) |
@@ -80,7 +80,7 @@ k6 run scripts/lab1a.js
 
 | Service | Port | Architectural Role |
 | :--- | :---: | :--- |
-| **Core Banking API (Spring Boot 3)** | `8080` | Java 21 microservice (`/actuator/health`, `/saldo`, `/extrato`, `/transferencias`) |
+| **Core Banking API (Spring Boot 3)** | `8080` | Java 21 microservice (`/actuator/health`, `/balance`, `/statement`, `/transfers`) |
 | **Grafana** | `3000` | Real-time observability dashboards (TPS, P50/P95/P99, HikariCP, Cache Hit) |
 | **Jaeger UI** | `16686` | End-to-end distributed tracing (OTLP span waterfall) |
 | **Prometheus** | `9090` | Dimensional metrics scraping (2s interval) |

@@ -13,7 +13,7 @@ Upon completing this lab, you will be able to:
 1. Validate the distributed telemetry services of the Core Banking stack via `docker compose`.
 2. Trigger a controlled warm-up burst with **k6** to feed the telemetry collector with fresh, real-time data.
 3. Access and navigate the **Jaeger UI** web interface (`http://localhost:16686`), filtering operations for the `banking-api` service.
-4. Critically interpret the hierarchical span tree and waterfall view of degraded requests (`/api/v1/contas/{id}/extrato`).
+4. Critically interpret the hierarchical span tree and waterfall view of degraded requests (`/api/v1/accounts/{id}/statement`).
 5. Mathematically isolate which layer holds the critical latency of the banking incident (proving that the Java/Spring Boot application and JSON serialization respond in $< 5\text{ms}$, while database access consumes $> 95\%$ of total time).
 6. Understand the mechanics of the **W3C Trace Context** standard correlating distributed tracing data with structured JSON logs.
 
@@ -51,12 +51,12 @@ docker compose -f ../../docker-compose.yml ps
 *Expected verification:*
 ```text
 NAME                     IMAGE                      STATUS
-banco-api                banco-api:latest           Up (healthy)
-banco-postgres           postgres:16-alpine         Up
-banco-redis              redis:7-alpine             Up
-telemetria-jaeger        jaegertracing/all-in-one   Up
-telemetria-prometheus    prom/prometheus:latest     Up
-telemetria-grafana       grafana/grafana:latest     Up
+banking-api              banking-api:latest         Up (healthy)
+banking-postgres         postgres:16-alpine         Up
+banking-redis            redis:7-alpine             Up
+telemetry-jaeger         jaegertracing/all-in-one   Up
+telemetry-prometheus     prom/prometheus:latest     Up
+telemetry-grafana        grafana/grafana:latest     Up
 ```
 
 > [!NOTE]
@@ -84,7 +84,7 @@ Wait for the test to finish in the terminal. This command ensures hundreds of ne
    * **Local / Docker Desktop:** Navigate directly to `http://localhost:16686`.
 2. In the left sidebar (**Search**), configure the query filters:
    * **Service:** select `banking-api`.
-   * **Operation:** select `GET /api/v1/contas/{id}/extrato`.
+   * **Operation:** select `GET /api/v1/accounts/{id}/statement`.
    * **Lookback:** `Last 15 minutes` (or `Last Hour`).
    * **Limit Results:** `20`.
 3. Click the blue **Find Traces** button.
@@ -96,12 +96,12 @@ Wait for the test to finish in the terminal. This command ensures hundreds of ne
 Click on the trace with the longest duration. You will see the parent-child waterfall hierarchy:
 
 ```text
-banking-api: http get /api/v1/contas/{id}/extrato ................. (654ms)
+banking-api: http get /api/v1/accounts/{id}/statement ............. (654ms)
 │
 └── query [JDBC / PostgreSQL - DataSource Proxy] .................. (642ms) [98.2%] 🚨
       ├── Tag: db.system = postgresql
       ├── Tag: db.user = postgres
-      └── Tag: db.statement = SELECT ... FROM transacoes WHERE conta_id = ? ...
+      └── Tag: db.statement = SELECT ... FROM transactions WHERE account_id = ? ...
 ```
 
 #### 🔍 What the span breakdown reveals:
@@ -114,7 +114,7 @@ banking-api: http get /api/v1/contas/{id}/extrato ................. (654ms)
 ### Step 6: Record the Engineering Committee Verdict
 Based on the empirical evidence collected in Jaeger:
 * **The Java/Spring Boot application is exonerated:** There is no CPU bottleneck, infinite loop, memory leak, or code inefficiency in the microservice.
-* **The bottleneck is isolated in the Database:** Over 95% of each account holder's wait time occurs while the database processes the query on the `transacoes` table.
+* **The bottleneck is isolated in the Database:** Over 95% of each account holder's wait time occurs while the database processes the query on the `transactions` table.
 * **Next Step:** Investigate *why* PostgreSQL takes hundreds of milliseconds to return those rows (covered in **Lab 02B** using `EXPLAIN ANALYZE`).
 
 ---
@@ -123,7 +123,7 @@ Based on the empirical evidence collected in Jaeger:
 
 The lab is considered **successfully completed** when:
 * [x] The Jaeger UI was successfully accessed on port 16686.
-* [x] Traces for the `banking-api` service on the `/extrato` route were queried and sorted by duration.
+* [x] Traces for the `banking-api` service on the `/statement` route were queried and sorted by duration.
 * [x] The waterfall tree of a request with duration $\ge 600\text{ms}$ was opened and inspected.
 * [x] The JDBC database access span was identified as responsible for $\ge 95\%$ of the total request duration.
 * [x] The unique hexadecimal `TraceID` of a degraded request was recorded for later correlation.
@@ -150,7 +150,7 @@ The **W3C Trace Context** standard propagates the unique request identifier acro
 1. In the Jaeger UI, locate the top header of the inspected trace and copy its full hexadecimal **Trace ID** (e.g., `4bf92f3577b34da6a3ce929d0e0e4736`).
 2. In the terminal, filter the application container logs searching specifically for that identifier:
    ```bash
-   docker compose -f ../../docker-compose.yml logs app | grep "<SEU_TRACE_ID>"
+   docker compose -f ../../docker-compose.yml logs banking-api | grep "<YOUR_TRACE_ID>"
    ```
 3. Inspect the JSON payload emitted by Micrometer Tracing. Observe how the exact same `trace_id` and `span_id` are recorded in the application log entry:
    ```json
@@ -160,13 +160,13 @@ The **W3C Trace Context** standard propagates the unique request identifier acro
      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
      "span_id": "00f067aa0ba902b7",
      "thread": "http-nio-8080-exec-4",
-     "message": "Consultando extrato para a conta 1001"
+     "message": "Fetching statement for account 1001"
    }
    ```
 
-### Challenge 2: Anatomical Comparison with the Lightweight Route (`/saldo`)
-1. In the Jaeger UI, change the **Operation** filter to `GET /api/v1/contas/{id}/saldo` and click **Find Traces**.
+### Challenge 2: Anatomical Comparison with the Lightweight Route (`/balance`)
+1. In the Jaeger UI, change the **Operation** filter to `GET /api/v1/accounts/{id}/balance` and click **Find Traces**.
 2. Open any of the returned traces.
 3. Note that the total request duration is only **~2ms to 4ms**.
-4. Inspect the JDBC span for `/saldo`: it takes less than **1ms**, as it performs a direct lookup via the indexed primary key (`WHERE id = ?`).
-5. Compare mentally: why does querying an account in `/extrato` take 600 times longer than querying an account in `/saldo`? That question will be answered in Lab 02B!
+4. Inspect the JDBC span for `/balance`: it takes less than **1ms**, as it performs a direct lookup via the indexed primary key (`WHERE id = ?`).
+5. Compare mentally: why does querying an account in `/statement` take 600 times longer than querying an account in `/balance`? That question will be answered in Lab 02B!

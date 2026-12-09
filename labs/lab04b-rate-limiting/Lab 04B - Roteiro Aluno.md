@@ -75,16 +75,16 @@ export APP_RATELIMIT_CAPACITY=50
 export APP_RATELIMIT_REFILL_RATE=50
 
 # 2. Recriar a API aplicando a nova parametrização
-docker compose -f ../../docker-compose.yml up -d --force-recreate banco-api
+docker compose -f ../../docker-compose.yml up -d --force-recreate banking-api
 
 # 3. Auditar se a variável foi injetada no contêiner
-docker exec -it banco-api env | grep RATELIMIT
+docker exec -it banking-api env | grep RATELIMIT
 ```
 
 Aguarde 10 segundos até a API concluir a inicialização e valide que o endpoint responde normalmente:
 
 ```bash
-curl -i http://localhost:8080/api/v1/contas/1001/saldo
+curl -i http://localhost:8080/api/v1/accounts/1001/balance
 ```
 
 *Validação esperada:* Resposta `HTTP/1.1 200 OK`.
@@ -112,7 +112,7 @@ Observe a saída tabular do console do k6:
 No terminal, dispare uma rajada rápida com `curl` para inspecionar os cabeçalhos de controle retornados quando o bucket esgota:
 
 ```bash
-for i in {1..70}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/v1/contas/1001/extrato; done | sort | uniq -c
+for i in {1..70}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/v1/accounts/1001/statement; done | sort | uniq -c
 ```
 
 *Saída típica:*
@@ -124,7 +124,7 @@ for i in {1..70}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8
 Faça uma requisição detalhada para ver o payload de bloqueio:
 
 ```bash
-curl -i http://localhost:8080/api/v1/contas/1001/extrato
+curl -i http://localhost:8080/api/v1/accounts/1001/statement
 ```
 
 *Cabeçalhos e Corpo retornados:*
@@ -135,7 +135,7 @@ X-RateLimit-Limit: 50
 X-RateLimit-Remaining: 0
 Content-Type: application/json
 
-{"status":429,"error":"Too Many Requests","message":"Limite de taxa excedido. Tente novamente em 1 segundo."}
+{"status":429,"error":"Too Many Requests","message":"Rate limit exceeded. Retry in 1 second."}
 ```
 
 ---
@@ -153,7 +153,7 @@ Abra o navegador no Grafana (`http://localhost:3000` | admin / admin):
 ## 🧪 Validação & Critérios de Aceite
 
 O laboratório é considerado **concluído com sucesso** quando:
-* [x] A variável `APP_RATELIMIT_ENABLED=true` foi configurada e aplicada no contêiner `banco-api`.
+* [x] A variável `APP_RATELIMIT_ENABLED=true` foi configurada e aplicada no contêiner `banking-api`.
 * [x] O script `scripts/lab4b.js` rodou com 100 VUs evidenciando respostas `HTTP 200` e `HTTP 429`.
 * [x] O threshold de latência de chamadas aceitas (`p(99) < 50ms`) foi cumprido com aprovação.
 * [x] O cabeçalho `Retry-After: 1` foi verificado nas respostas 429.
@@ -167,7 +167,7 @@ Para encerrar o laboratório e restaurar a API para o estado padrão sem restri�
 
 ```bash
 export APP_RATELIMIT_ENABLED=false
-docker compose up -d --force-recreate banco-api
+docker compose up -d --force-recreate banking-api
 cd labs
 ```
 
@@ -183,7 +183,7 @@ Experimente reconfigurar a API com um bucket de rajada menor (ex: 20 tokens) e r
 export APP_RATELIMIT_ENABLED=true
 export APP_RATELIMIT_CAPACITY=20
 export APP_RATELIMIT_REFILL_RATE=10
-docker compose up -d --force-recreate banco-api
+docker compose up -d --force-recreate banking-api
 ```
 Reexecute o `k6 run scripts/lab4b.js` e observe como a proporção de corte sobe, garantindo estabilidade máxima em ambientes com infraestrutura mínima.
 

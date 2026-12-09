@@ -13,7 +13,7 @@ Ao concluir este laboratório, você será capaz de:
 1. Subir e validar a infraestrutura da API bancária em contêineres via `docker compose`.
 2. Executar testes de carga scriptados como código utilizando o **Grafana k6**.
 3. Ler e interpretar criticamente a saída tabular de métricas no terminal: TPS (`http_reqs`), usuários virtuais (`vus`), média, mediana (P50), P90 e P95 (`http_req_duration`).
-4. Reconhecer por que testes restritos a rotas ultraleves (`/health` e `/saldo`) geram uma falsa sensação de segurança.
+4. Reconhecer por que testes restritos a rotas ultraleves (`/health` e `/balance`) geram uma falsa sensação de segurança.
 
 ---
 
@@ -60,12 +60,12 @@ docker compose -f ../../docker-compose.yml ps
 *Saída esperada:*
 ```text
 NAME                     IMAGE                      STATUS
-banco-api                banco-api:latest           Up (healthy)
-banco-postgres           postgres:16-alpine         Up
-banco-redis              redis:7-alpine             Up
-telemetria-jaeger        jaegertracing/all-in-one   Up
-telemetria-prometheus    prom/prometheus:latest     Up
-telemetria-grafana       grafana/grafana:latest     Up
+banking-api              banking-api:latest         Up (healthy)
+banking-postgres         postgres:16-alpine         Up
+banking-redis            redis:7-alpine             Up
+telemetry-jaeger         jaegertracing/all-in-one   Up
+telemetry-prometheus     prom/prometheus:latest     Up
+telemetry-grafana        grafana/grafana:latest     Up
 ```
 
 ---
@@ -81,9 +81,9 @@ Antes de estressar a aplicação, faça requisições manuais via `curl` para ce
 
 2. Consulta de saldo de conta simulada:
    ```bash
-   curl -i http://localhost:8080/api/v1/contas/1001/saldo
+   curl -i http://localhost:8080/api/v1/accounts/1001/balance
    ```
-   *Saída esperada:* `HTTP/1.1 200 OK` com payload contendo `conta: 1001` e `saldo`.
+   *Saída esperada:* `HTTP/1.1 200 OK` com payload contendo `account: 1001` e `balance`.
 
 ---
 
@@ -96,7 +96,7 @@ cat ../../scripts/lab1a.js
 
 Observe a anatomia do script:
 * **`options`:** Define a intensidade do teste (10 Usuários Virtuais - `vus: 10` durante 30 segundos - `duration: '30s'`).
-* **`default function()`:** O fluxo executado continuamente por cada VU em loop, chamando `/health` e `/api/v1/contas/1001/saldo` com um tempo de respiro de 100ms (`sleep(0.1)`).
+* **`default function()`:** O fluxo executado continuamente por cada VU em loop, chamando `/health` e `/api/v1/accounts/1001/balance` com um tempo de respiro de 100ms (`sleep(0.1)`).
 
 ---
 
@@ -143,7 +143,7 @@ Ao finalizar, o k6 imprime uma tabela detalhada. Localize as seguintes métricas
 O laboratório é considerado **concluído com sucesso** quando:
 * [x] A stack do `docker compose` está íntegra com todos os contêineres ativos.
 * [x] O teste com k6 executou sem falhas de rede (`http_req_failed: 0.00%`).
-* [x] A rota `/saldo` respondeu com `http_req_duration` estável em sub-milissegundos (< 15ms no P95).
+* [x] A rota `/balance` respondeu com `http_req_duration` estável em sub-milissegundos (< 15ms no P95).
 * [x] Validação individual concluída no terminal com anotação das métricas: **TPS médio**, **P50** e **P95** (compartilhamento voluntário com os colegas de squad no chat).
 
 ---

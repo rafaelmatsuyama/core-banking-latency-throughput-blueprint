@@ -13,7 +13,7 @@ Ao concluir este laboratório, você será capaz de:
 1. Correlacionar no **Grafana** a curva de TPS e saturação da API bancária com a métrica de duração de queries no banco de dados.
 2. Conectar interativamente ao cliente do **PostgreSQL 16** (`psql`) no contêiner da base de dados.
 3. Compreender a diferença prática entre `EXPLAIN` (plano teórico estimado pelo otimizador) e `EXPLAIN ANALYZE` (execução real com medição de tempo e contagem de linhas).
-4. Identificar o operador crítico **Sequential Scan (`Seq Scan on transacoes`)** e diagnosticar o descarte massivo de registros (`Rows Removed by Filter`).
+4. Identificar o operador crítico **Sequential Scan (`Seq Scan on transactions`)** e diagnosticar o descarte massivo de registros (`Rows Removed by Filter`).
 5. Quantificar o impacto de I/O em disco e consumo de páginas de memória através da instrução `EXPLAIN (ANALYZE, BUFFERS)`.
 6. Fechar o diagnóstico técnico definitivo da causa-raiz do incidente de latência mapeado desde a Aula 01.
 
@@ -24,7 +24,7 @@ Ao concluir este laboratório, você será capaz de:
 * Contêineres da stack do Core Banking ativos e saudáveis (inicializados nos passos anteriores).
 * Terminal bash aberto no Codespaces ou máquina local.
 * Navegador web apontando para o Grafana (`http://localhost:3000` | usuário: `admin` / senha: `admin`).
-* Tabela `transacoes` populada com 150.000 registros na base `banco_db`.
+* Tabela `transactions` populada com 150.000 registros na base `banking_db`.
 
 ---
 
@@ -47,7 +47,7 @@ Antes de acessar o banco de dados, observe como a dor se manifesta no painel de 
    * **Local / Docker:** Acesse diretamente `http://localhost:3000`.
 2. Efetue login com usuário `admin` e senha `admin`.
 3. Navegue até o dashboard **Core Banking - Visão de Performance**:
-   * Observe o painel **Database Query Duration**: durante os testes de carga, enquanto rotas indexadas (`/saldo`) mantêm latência sub-milissegundo, a rota de extrato empurra o tempo de execução do banco para centenas de milissegundos.
+   * Observe o painel **Database Query Duration**: durante os testes de carga, enquanto rotas indexadas (`/balance`) mantêm latência sub-milissegundo, a rota de extrato empurra o tempo de execução do banco para centenas de milissegundos.
    * Observe o painel de **Conexões HikariCP**: as conexões ativas ficam presas esperando a resposta do banco, provocando enfileiramento na aplicação.
 
 ---
@@ -56,7 +56,7 @@ Antes de acessar o banco de dados, observe como a dor se manifesta no painel de 
 Acesse o cliente `psql` diretamente dentro do contêiner da base relacional:
 
 ```bash
-docker exec -it banco-postgres psql -U postgres -d banco_db
+docker exec -it banking-postgres psql -U postgres -d banking_db
 ```
 
 *Verificação esperada:* O terminal exibirá o prompt interativo do PostgreSQL:
@@ -64,16 +64,16 @@ docker exec -it banco-postgres psql -U postgres -d banco_db
 psql (16.x)
 Type "help" for help.
 
-banco_db=#
+banking_db=#
 ```
 
 ---
 
 ### Passo 4: Auditar a Volumetria da Tabela de Transações
-Verifique a quantidade total de registros armazenados na tabela `transacoes`:
+Verifique a quantidade total de registros armazenados na tabela `transactions`:
 
 ```sql
-SELECT count(*) FROM transacoes;
+SELECT count(*) FROM transactions;
 ```
 
 *Saída esperada:*
@@ -98,9 +98,9 @@ O otimizador apenas estima o custo computacional com base nas estatísticas das 
 
 ```sql
 EXPLAIN
-SELECT * FROM transacoes 
-WHERE conta_id = 1001 
-ORDER BY data_transacao DESC 
+SELECT * FROM transactions 
+WHERE account_id = 1001 
+ORDER BY transaction_date DESC 
 LIMIT 20;
 ```
 
@@ -111,9 +111,9 @@ O comando agora executa a consulta de verdade no motor do PostgreSQL, cronometra
 
 ```sql
 EXPLAIN ANALYZE
-SELECT * FROM transacoes 
-WHERE conta_id = 1001 
-ORDER BY data_transacao DESC 
+SELECT * FROM transactions 
+WHERE account_id = 1001 
+ORDER BY transaction_date DESC 
 LIMIT 20;
 ```
 
@@ -128,17 +128,17 @@ Analise a árvore de execução retornada no terminal:
 ---------------------------------------------------------------------------------------------------------------------------
  Limit  (cost=3285.50..3285.55 rows=20 width=78) (actual time=38.120..38.125 rows=20 loops=1)
    ->  Sort  (cost=3285.50..3289.25 rows=1500 width=78) (actual time=38.118..38.121 rows=20 loops=1)
-         Sort Key: data_transacao DESC
+         Sort Key: transaction_date DESC
          Sort Method: top-N heapsort  Memory: 27kB
-         ->  Seq Scan on transacoes  (cost=0.00..3225.00 rows=1500 width=78) (actual time=0.025..36.850 rows=1480 loops=1)
-               Filter: (conta_id = 1001)
+         ->  Seq Scan on transactions  (cost=0.00..3225.00 rows=1500 width=78) (actual time=0.025..36.850 rows=1480 loops=1)
+               Filter: (account_id = 1001)
                Rows Removed by Filter: 148520
  Planning Time: 0.185 ms
  Execution Time: 38.165 ms
 ```
 
 #### 🔍 Decodificando os indicadores críticos:
-1. **`Seq Scan on transacoes` (Sequential Scan):** O banco não encontrou nenhum índice na coluna `conta_id`. Por isso, ele foi forçado a varrer a tabela inteira do primeiro ao último bloco físico de dados.
+1. **`Seq Scan on transactions` (Sequential Scan):** O banco não encontrou nenhum índice na coluna `account_id`. Por isso, ele foi forçado a varrer a tabela inteira do primeiro ao último bloco físico de dados.
 2. **`Rows Removed by Filter: 148520` (O Descarte Massivo):**
    * Para encontrar cerca de 1.480 transações da conta 1001 e retornar as 20 mais recentes, o PostgreSQL teve que ler e **descartar mais de 148.000 linhas da memória a cada requisição**!
 3. **Multiplicação pelo Teste de Carga (k6):**
@@ -149,20 +149,20 @@ Analise a árvore de execução retornada no terminal:
 
 ### Passo 7: O Veredito de Engenharia
 A causa-raiz que investigamos desde a Aula 01 está matematicamente provada:
-* **Problema:** Ausência de índice na coluna `conta_id` na tabela `transacoes`.
+* **Problema:** Ausência de índice na coluna `account_id` na tabela `transactions`.
 * **Sintoma:** Sequential Scan com leitura e descarte de ~150 mil registros por consulta.
 * **Impacto:** Violação do SLO bancário ($P99 > 600\text{ms}$).
-* **Solução Definitiva:** Criar um índice composto em `(conta_id, data_transacao DESC)` para transformar o `Seq Scan` em um cirúrgico `Index Scan` (objeto do **Lab 03A**).
+* **Solução Definitiva:** Criar um índice composto em `(account_id, transaction_date DESC)` para transformar o `Seq Scan` em um cirúrgico `Index Scan` (objeto do **Lab 03A**).
 
 ---
 
 ## 🧪 Validação & Critérios de Aceite
 
 O laboratório é considerado **concluído com sucesso** quando:
-* [x] A conexão interativa com o PostgreSQL foi estabelecida com sucesso no banco `banco_db`.
-* [x] A contagem de 150.000 registros na tabela `transacoes` foi conferida.
+* [x] A conexão interativa com o PostgreSQL foi estabelecida com sucesso no banco `banking_db`.
+* [x] A contagem de 150.000 registros na tabela `transactions` foi conferida.
 * [x] A instrução `EXPLAIN ANALYZE` foi executada na query de extrato da conta 1001.
-* [x] O operador `Seq Scan on transacoes` e a métrica `Rows Removed by Filter` (> 140.000 linhas) foram localizados e anotados.
+* [x] O operador `Seq Scan on transactions` e a métrica `Rows Removed by Filter` (> 140.000 linhas) foram localizados e anotados.
 * [x] A correlação entre o descarte de linhas no Postgres e a violação de SLO no k6 foi compreendida.
 
 ---
@@ -193,9 +193,9 @@ No PostgreSQL, o comando `BUFFERS` audita exatamente quantas páginas de 8 KB fo
 1. No `psql`, execute:
    ```sql
    EXPLAIN (ANALYZE, BUFFERS)
-   SELECT * FROM transacoes 
-   WHERE conta_id = 1001 
-   ORDER BY data_transacao DESC 
+   SELECT * FROM transactions 
+   WHERE account_id = 1001 
+   ORDER BY transaction_date DESC 
    LIMIT 20;
    ```
 2. Inspecione a linha de buffers no plano:
@@ -211,18 +211,18 @@ Quer ver o que acontecerá na Aula 03 quando aplicarmos o índice relacional cor
 
 1. Crie um índice temporário no `psql`:
    ```sql
-   CREATE INDEX idx_temp_extrato ON transacoes (conta_id, data_transacao DESC);
+   CREATE INDEX idx_temp_statement ON transactions (account_id, transaction_date DESC);
    ```
 2. Reexecute o `EXPLAIN ANALYZE`:
    ```sql
    EXPLAIN ANALYZE
-   SELECT * FROM transacoes WHERE conta_id = 1001 ORDER BY data_transacao DESC LIMIT 20;
+   SELECT * FROM transactions WHERE account_id = 1001 ORDER BY transaction_date DESC LIMIT 20;
    ```
 3. Observe o milagre da engenharia de banco de dados:
-   * O `Seq Scan` desaparece e dá lugar a um **`Index Scan using idx_temp_extrato`**.
+   * O `Seq Scan` desaparece e dá lugar a um **`Index Scan using idx_temp_statement`**.
    * O `Execution Time` despenca de ~38ms para **menos de 0.08ms** (mais de 400x mais rápido!).
    * O `Rows Removed by Filter` vira **0**!
 4. **Remova o índice temporário** para não invalidar o ambiente da Aula 03:
    ```sql
-   DROP INDEX idx_temp_extrato;
+   DROP INDEX idx_temp_statement;
    ```

@@ -10,9 +10,9 @@
 ## 🎯 Objetivo do Lab
 
 Ao concluir este laboratório, você será capaz de:
-1. Submeter a API Bancária a uma esteira de carga realista concorrente cobrindo três rotas fundamentais: `/saldo`, `/extrato` e `/transferencias`.
+1. Submeter a API Bancária a uma esteira de carga realista concorrente cobrindo três rotas fundamentais: `/balance`, `/statement` e `/transfers`.
 2. Vivenciar na prática a **falácia da média aritmética** e como a cauda longa (*tail latency*) oculta desastres de experiência de usuário no core banking.
-3. Detectar e quantificar a violação formal do **SLO contratado (P99 < 200ms)** no endpoint crítico de `/extrato`.
+3. Detectar e quantificar a violação formal do **SLO contratado (P99 < 200ms)** no endpoint crítico de `/statement`.
 4. Preencher a sua **Ficha de Diagnóstico Individual** com as métricas do baseline para guiar a investigação nas próximas aulas.
 
 ---
@@ -44,9 +44,9 @@ cat ../../scripts/lab1b.js
 ```
 
 Observe que este script distribui as chamadas dos usuários virtuais de forma ponderada:
-* **70% do tráfego:** Consultas leves de saldo (`/api/v1/contas/{id}/saldo`).
-* **20% do tráfego:** Consultas de histórico de extrato (`/api/v1/contas/{id}/extrato`).
-* **10% do tráfego:** Transações de transferência (`/api/v1/transferencias`).
+* **70% do tráfego:** Consultas leves de saldo (`/api/v1/accounts/{id}/balance`).
+* **20% do tráfego:** Consultas de histórico de extrato (`/api/v1/accounts/{id}/statement`).
+* **10% do tráfego:** Transações de transferência (`/api/v1/transfers`).
 * **Concorrência:** 25 Usuários Virtuais (`vus: 25`) durante 40 segundos (`duration: '40s'`).
 
 ---
@@ -68,20 +68,20 @@ Ao término do teste, o k6 exibirá as tags customizadas por endpoint. Observe a
 ```text
      ✓ status is 200
 
-   ┌───────────────────────────────────────────────────────────────────────────────────────┐
-   │ ENDPOINT                     AVG         MED (P50)   P90         P95         P99      │
-   ├───────────────────────────────────────────────────────────────────────────────────────┤
-   │ /api/v1/contas/.../saldo     3.1ms       2.4ms       5.2ms       7.1ms       14.2ms   │
-   │ /api/v1/transferencias       18.4ms      14.2ms      29.8ms      38.4ms      52.0ms   │
-   │ /api/v1/contas/.../extrato   420.5ms     380.1ms     560.2ms     680.4ms     890.1ms  │
-   └───────────────────────────────────────────────────────────────────────────────────────┘
+   ┌──────────────────────────────────────────────────────────────────────────────────────────┐
+   │ ENDPOINT                       AVG         MED (P50)   P90         P95         P99       │
+   ├──────────────────────────────────────────────────────────────────────────────────────────┤
+   │ /api/v1/accounts/.../balance   3.1ms       2.4ms       5.2ms       7.1ms       14.2ms    │
+   │ /api/v1/transfers              18.4ms      14.2ms      29.8ms      38.4ms      52.0ms    │
+   │ /api/v1/accounts/.../statement 420.5ms     380.1ms     560.2ms     680.4ms     890.1ms   │
+   └──────────────────────────────────────────────────────────────────────────────────────────┘
 
    ✓ http_req_duration (GLOBAL)...: avg=88.4ms   med=4.2ms   p(90)=390ms   p(95)=540ms   p(99)=810ms
 ```
 
 #### 🚨 A Falácia Estatística em Ação:
 * Olhando a **média global (`avg = 88.4ms`)** ou a **mediana global (`med = 4.2ms`)**, a diretoria de tecnologia acreditaria que o sistema está voando baixo.
-* No entanto, a rota de **`/extrato`** tem o **P99 explodindo em ~890ms**, com tempo médio de ~420ms.
+* No entanto, a rota de **`/statement`** tem o **P99 explodindo em ~890ms**, com tempo médio de ~420ms.
 * **O Contrato de SLO:** Nosso SLO acordado para consultas bancárias é **P99 < 200ms**.
 * **Diagnóstico Preliminar:** O SLO foi **VIOLADO EM MAIS DE 4X**.
 
@@ -93,13 +93,13 @@ Registre os números medidos no seu próprio Codespaces na tabela de diagnóstic
 | Métrica de Engenharia | Valor Medido | Meta de SLO | Situação |
 | :--- | :---: | :---: | :---: |
 | **Throughput Global da API (TPS)** | *[Preencher]* req/s | $\ge 50$ req/s | [ ] Atendido [ ] Violado |
-| **Latência P50 do `/extrato`** | *[Preencher]* ms | $\le 100$ ms | [ ] Atendido [ ] Violado |
-| **Latência P99 do `/extrato`** | *[Preencher]* ms | $\le 200$ ms | [ ] Atendido [x] **VIOLADO** |
+| **Latência P50 do `/statement`** | *[Preencher]* ms | $\le 100$ ms | [ ] Atendido [ ] Violado |
+| **Latência P99 do `/statement`** | *[Preencher]* ms | $\le 200$ ms | [ ] Atendido [x] **VIOLADO** |
 | **Taxa de Erros HTTP (`http_req_failed`)**| *[Preencher]* % | $0.00\%$ | [ ] Atendido [ ] Violado |
 
 #### 📝 Reflexão de Engenharia:
 Avalie individualmente (ou troque impressões com os colegas do squad):  
-*"O k6 provou matematicamente que o `/extrato` está lento, mas ele é capaz de apontar se o culpado é I/O de rede, overhead de serialização JSON, concorrência de pool de conexão ou uma slow query no PostgreSQL?"*
+*"O k6 provou matematicamente que o `/statement` está lento, mas ele é capaz de apontar se o culpado é I/O de rede, overhead de serialização JSON, concorrência de pool de conexão ou uma slow query no PostgreSQL?"*
 
 > **Spoiler:** O k6 atua como uma "caixa-preta externa". Na **Aula 02**, utilizaremos **Distributed Tracing (Jaeger)** e **EXPLAIN ANALYZE no banco** para abrir o capô e achar a linha exata da degradação.
 
@@ -109,7 +109,7 @@ Avalie individualmente (ou troque impressões com os colegas do squad):
 
 O laboratório é considerado **concluído com sucesso** quando:
 * [x] A esteira integrada `scripts/lab1b.js` executou até o fim com sucesso nas 3 rotas.
-* [x] Você coletou e confirmou no seu terminal os percentis P50, P90 e P99 específicos do endpoint `/extrato`.
+* [x] Você coletou e confirmou no seu terminal os percentis P50, P90 e P99 específicos do endpoint `/statement`.
 * [x] Você constatou a quebra do SLO (P99 > 200ms) e preencheu sua ficha de medição individual (compartilhando os números no chat do Teams).
 
 ---
@@ -139,8 +139,8 @@ Se você desejar automatizar a governança de engenharia como código via **Thre
      vus: 25,
      duration: '30s',
      thresholds: {
-       // O pipeline deve falhar imediatamente se o P99 do extrato passar de 200ms
-       'http_req_duration{name:extrato}': ['p(99)<200'],
+       // O pipeline deve falhar imediatamente se o P99 do statement passar de 200ms
+       'http_req_duration{name:statement}': ['p(99)<200'],
      },
    };
    ```

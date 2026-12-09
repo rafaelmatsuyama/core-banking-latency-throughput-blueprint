@@ -286,7 +286,7 @@
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri=~\".*extrato.*\"}[30s])) by (le))",
+          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri=~\".*statement.*\"}[30s])) by (le))",
           "legendFormat": "P99 Consulta Extrato (Postgres)",
           "refId": "A"
         },
@@ -295,7 +295,7 @@
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri=~\".*saldo.*\"}[30s])) by (le))",
+          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri=~\".*balance.*\"}[30s])) by (le))",
           "legendFormat": "P99 Consulta Saldo (PK Indexada)",
           "refId": "B"
         }

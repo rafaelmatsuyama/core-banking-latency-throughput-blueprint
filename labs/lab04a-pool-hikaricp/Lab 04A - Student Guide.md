@@ -50,7 +50,7 @@ docker compose -f ../../docker-compose.yml ps
 ```
 
 *Expected validation:*  
-All 6 architecture services (`banco-api`, `banco-postgres`, `banco-redis`, `telemetria-jaeger`, `telemetria-prometheus`, and `telemetria-grafana`) must report status `Up` or `healthy`. If the API is still warming up, wait a few seconds until the health check responds `UP`:
+All 6 architecture services (`banking-api`, `banking-postgres`, `banking-redis`, `telemetry-jaeger`, `telemetry-prometheus`, and `telemetry-grafana`) must report status `Up` or `healthy`. If the API is still warming up, wait a few seconds until the health check responds `UP`:
 
 ```bash
 curl -s http://localhost:8080/actuator/health | grep UP
@@ -62,7 +62,7 @@ curl -s http://localhost:8080/actuator/health | grep UP
 In Lessons 02 and 03, we optimized PostgreSQL with B-Tree indexes and added Redis caching. The statement query executes in the database in fractions of a millisecond:
 
 ```bash
-docker exec -it banco-postgres psql -U postgres -d banco_db -c "EXPLAIN ANALYZE SELECT * FROM transacoes WHERE conta_id = 1001 ORDER BY data_transacao DESC LIMIT 20;"
+docker exec -it banking-postgres psql -U postgres -d banking_db -c "EXPLAIN ANALYZE SELECT * FROM transactions WHERE account_id = 1001 ORDER BY transaction_date DESC LIMIT 20;"
 ```
 
 *Finding:* PostgreSQL takes **< 0.1ms** to run this query.  
@@ -72,7 +72,7 @@ However, if the application has only **2 connections in the pool** to serve **40
 
 ### Step 4: Throttling the Connection Pool (Inducing the Incident)
 Let's simulate a common production failure: an undersized pool or one saturated by held connections.  
-Restart the `banco-api` container forcing `maximum-pool-size` down to just **2 connections**:
+Restart the `banking-api` container forcing `maximum-pool-size` down to just **2 connections**:
 
 ```bash
 # 1. Definir pool estrangulado via variáveis de ambiente
@@ -80,10 +80,10 @@ export SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=2
 export SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=2
 
 # 2. Recriar a API forçando a aplicação das novas variáveis
-docker compose -f ../../docker-compose.yml up -d --force-recreate banco-api
+docker compose -f ../../docker-compose.yml up -d --force-recreate banking-api
 
 # 3. Auditar se as variáveis foram injetadas no contêiner
-docker exec -it banco-api env | grep HIKARI
+docker exec -it banking-api env | grep HIKARI
 ```
 
 Wait 10 seconds for the API to initialize and validate the health check endpoint:
@@ -104,7 +104,7 @@ k6 run scripts/lab4a.js
 
 Observe the tabular output in the k6 console:
 * **SLO Threshold (`p(99)<200`):** Will fail with **[ ✗ ] FAIL**!
-* **Tail Latency (P99):** `/extrato` P99 will jump from ~35ms to **> 800ms to 1,500ms**!
+* **Tail Latency (P99):** `/statement` P99 will jump from ~35ms to **> 800ms to 1,500ms**!
 * **Throughput:** Requests per second plummet due to the time threads spend blocked in the queue.
 
 ---
@@ -130,10 +130,10 @@ Let's calibrate the API to the ideal size of **10 connections**:
 ```bash
 export SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10
 export SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=5
-docker compose -f docker-compose.yml up -d --force-recreate banco-api
+docker compose -f docker-compose.yml up -d --force-recreate banking-api
 
 # Auditar a configuração ativa no contêiner
-docker exec -it banco-api env | grep HIKARI
+docker exec -it banking-api env | grep HIKARI
 ```
 
 Wait for the API to come up (5 to 10s) and re-run the load test:
@@ -143,7 +143,7 @@ k6 run scripts/lab4a.js
 ```
 
 *Verdict:*
-* The threshold `http_req_duration{name:extrato} ... p(99)<200` will return to **[ ✓ ] PASS**!
+* The threshold `http_req_duration{name:statement} ... p(99)<200` will return to **[ ✓ ] PASS**!
 * Threads acquire immediate connections from the warm pool, zeroing out pending connections and stabilizing P99 latency at **< 40ms**.
 
 ---
@@ -151,7 +151,7 @@ k6 run scripts/lab4a.js
 ## 🧪 Validation & Acceptance Criteria
 
 The lab is considered **successfully completed** when:
-* [x] Reducing the pool to 2 connections was configured and applied to the `banco-api` container.
+* [x] Reducing the pool to 2 connections was configured and applied to the `banking-api` container.
 * [x] The `scripts/lab4a.js` script demonstrated tail latency explosion (P99 > 500ms) caused by queuing.
 * [x] `Pending Threads` metrics in Grafana confirmed thread blocking in HikariCP.
 * [x] Reconfiguring to 10 connections normalized throughput and restored the banking SLO with k6 passing.
@@ -177,7 +177,7 @@ What happens if a request cannot wait for a connection to free up?
 1. Set HikariCP `connection-timeout` to just **1,500ms**:
    ```bash
    export SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT=1500
-   docker compose -f docker-compose.yml up -d banco-api
+   docker compose -f docker-compose.yml up -d banking-api
    ```
 2. Run `k6 run scripts/lab4a.js` with the throttled pool (`maximum-pool-size=2`).
 3. Observe that requests exceeding 1.5s in the queue will receive **HTTP 500 Internal Server Error** with the exception `SQLTransientConnectionException: Connection is not available, request timed out after 1500ms`.
@@ -187,6 +187,6 @@ Connect to `psql` during load test execution and audit active database processes
 ```sql
 SELECT pid, usename, client_addr, state, query_start, query 
 FROM pg_stat_activity 
-WHERE datname = 'banco_db' AND state != 'idle';
+WHERE datname = 'banking_db' AND state != 'idle';
 ```
 Observe how the number of physical connections established in PostgreSQL accurately reflects HikariCP's `maximum-pool-size`.

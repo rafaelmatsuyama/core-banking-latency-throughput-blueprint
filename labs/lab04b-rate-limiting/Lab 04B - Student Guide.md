@@ -75,16 +75,16 @@ export APP_RATELIMIT_CAPACITY=50
 export APP_RATELIMIT_REFILL_RATE=50
 
 # 2. Recriar a API aplicando a nova parametrização
-docker compose -f ../../docker-compose.yml up -d --force-recreate banco-api
+docker compose -f ../../docker-compose.yml up -d --force-recreate banking-api
 
 # 3. Auditar se a variável foi injetada no contêiner
-docker exec -it banco-api env | grep RATELIMIT
+docker exec -it banking-api env | grep RATELIMIT
 ```
 
 Wait 10 seconds for the API to finish initializing and validate that the endpoint responds normally:
 
 ```bash
-curl -i http://localhost:8080/api/v1/contas/1001/saldo
+curl -i http://localhost:8080/api/v1/accounts/1001/balance
 ```
 
 *Expected validation:* Response `HTTP/1.1 200 OK`.
@@ -112,7 +112,7 @@ Observe the tabular output in the k6 console:
 In the terminal, fire a rapid burst with `curl` to inspect the control headers returned when the bucket drains:
 
 ```bash
-for i in {1..70}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/v1/contas/1001/extrato; done | sort | uniq -c
+for i in {1..70}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/v1/accounts/1001/statement; done | sort | uniq -c
 ```
 
 *Typical output:*
@@ -124,7 +124,7 @@ for i in {1..70}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8
 Send one verbose request to inspect the rejection payload:
 
 ```bash
-curl -i http://localhost:8080/api/v1/contas/1001/extrato
+curl -i http://localhost:8080/api/v1/accounts/1001/statement
 ```
 
 *Returned Headers and Body:*
@@ -135,7 +135,7 @@ X-RateLimit-Limit: 50
 X-RateLimit-Remaining: 0
 Content-Type: application/json
 
-{"status":429,"error":"Too Many Requests","message":"Limite de taxa excedido. Tente novamente em 1 segundo."}
+{"status":429,"error":"Too Many Requests","message":"Rate limit exceeded. Retry in 1 second."}
 ```
 
 ---
@@ -153,7 +153,7 @@ Open your browser to Grafana (`http://localhost:3000` | admin / admin):
 ## 🧪 Validation & Acceptance Criteria
 
 The lab is considered **successfully completed** when:
-* [x] The `APP_RATELIMIT_ENABLED=true` variable was configured and applied to the `banco-api` container.
+* [x] The `APP_RATELIMIT_ENABLED=true` variable was configured and applied to the `banking-api` container.
 * [x] The `scripts/lab4b.js` script ran with 100 VUs showing both `HTTP 200` and `HTTP 429` responses.
 * [x] The latency threshold for accepted calls (`p(99) < 50ms`) passed cleanly.
 * [x] The `Retry-After: 1` header was verified on 429 responses.
@@ -167,7 +167,7 @@ To wrap up the lab and restore the API to its default unrestricted state:
 
 ```bash
 export APP_RATELIMIT_ENABLED=false
-docker compose up -d --force-recreate banco-api
+docker compose up -d --force-recreate banking-api
 cd labs
 ```
 
@@ -183,7 +183,7 @@ Try reconfiguring the API with a smaller burst bucket (e.g., 20 tokens) and a sm
 export APP_RATELIMIT_ENABLED=true
 export APP_RATELIMIT_CAPACITY=20
 export APP_RATELIMIT_REFILL_RATE=10
-docker compose up -d --force-recreate banco-api
+docker compose up -d --force-recreate banking-api
 ```
 Re-run `k6 run scripts/lab4b.js` and observe how the rejection ratio increases, ensuring maximum stability in minimal-infrastructure environments.
 

@@ -15,10 +15,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Filtro HTTP de Defesa de Borda aplicando o algoritmo Token Bucket em memória.
+ * Edge Defense HTTP Filter implementing an in-memory Token Bucket algorithm.
  *
- * Protege o core banking de sobrecargas e ataques de negação de serviço (DDoS/avalanche),
- * rejeitando requisições excedentes com HTTP 429 (Too Many Requests) e cabeçalho Retry-After.
+ * Protects core banking services from overload and avalanche/DDoS spikes,
+ * rejecting excess requests with HTTP 429 (Too Many Requests) and a Retry-After header.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
@@ -52,7 +52,7 @@ public class RateLimitingFilter implements Filter {
 
         String path = httpRequest.getRequestURI();
 
-        // Endpoints de observabilidade e healthcheck nunca sofrem rate limit
+        // Observability and healthcheck endpoints are never rate limited
         if (path.startsWith("/actuator") || path.startsWith("/health")) {
             chain.doFilter(request, response);
             return;
@@ -63,7 +63,7 @@ public class RateLimitingFilter implements Filter {
         if (tryConsumeToken()) {
             chain.doFilter(request, response);
         } else {
-            // Rejeição limpa e imediata na borda com HTTP 429
+            // Clean, immediate edge rejection with HTTP 429
             httpResponse.setStatus(429);
             httpResponse.setContentType("application/json");
             httpResponse.setHeader("Retry-After", "1");
@@ -71,10 +71,10 @@ public class RateLimitingFilter implements Filter {
             httpResponse.setHeader("X-RateLimit-Remaining", "0");
 
             String jsonError = """
-                {"status":429,"error":"Too Many Requests","message":"Limite de taxa excedido. Tente novamente em 1 segundo."}
+                {"status":429,"error":"Too Many Requests","message":"Rate limit exceeded. Retry in 1 second."}
                 """;
             httpResponse.getWriter().write(jsonError);
-            log.warn("Rate limit excedido para rota {} - HTTP 429 retornado imediatamente", path);
+            log.warn("Rate limit exceeded for path {} - returned HTTP 429 immediately", path);
         }
     }
 

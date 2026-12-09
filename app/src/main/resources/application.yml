@@ -5,7 +5,7 @@ spring:
   application:
     name: banking-api
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/banco_db}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/banking_db}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     hikari:
@@ -28,7 +28,7 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
-# Configurações de Cache (Lab 03B) e Rate Limiting (Lab 04B)
+# Cache (Lab 03B) and Rate Limiting (Lab 04B) configuration
 app:
   cache:
     enabled: ${APP_CACHE_ENABLED:false}
@@ -39,13 +39,13 @@ app:
     refill-tokens-per-second: ${APP_RATELIMIT_REFILL_RATE:50}
 
 
-# Configuração de Proxy JDBC para Observabilidade
+# JDBC Proxy configuration for Observability
 jdbc:
   datasource-proxy:
     enabled: true
     type: SPRING_PROXY
 
-# Métricas e Telemetria
+# Metrics and Telemetry
 management:
   endpoints:
     web:
@@ -64,7 +64,7 @@ management:
         http.server.requests: true
   tracing:
     sampling:
-      probability: 1.0 # 100% de amostragem para observabilidade nos labs
+      probability: 1.0 # 100% sampling for lab observability
   otlp:
     tracing:
       endpoint: ${MANAGEMENT_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}

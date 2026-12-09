@@ -13,7 +13,7 @@ Upon completing this lab, you will be able to:
 1. Spin up and validate the containerized banking API infrastructure via `docker compose`.
 2. Execute load tests scripted as code using **Grafana k6**.
 3. Read and critically interpret the tabular metrics output in the terminal: TPS (`http_reqs`), virtual users (`vus`), average, median (P50), P90, and P95 (`http_req_duration`).
-4. Recognize why tests restricted to ultra-lightweight routes (`/health` and `/saldo`) create a false sense of security.
+4. Recognize why tests restricted to ultra-lightweight routes (`/health` and `/balance`) create a false sense of security.
 
 ---
 
@@ -34,7 +34,7 @@ In the Codespaces terminal, make sure you are located at the project root:
 
 ```bash
 pwd
-# Saída esperada: /workspaces/core-banking-latency-throughput-blueprint
+# Expected output: /workspaces/core-banking-latency-throughput-blueprint
 ```
 
 Navigate to the lab directory:
@@ -60,12 +60,12 @@ docker compose -f ../../docker-compose.yml ps
 *Expected output:*
 ```text
 NAME                     IMAGE                      STATUS
-banco-api                banco-api:latest           Up (healthy)
-banco-postgres           postgres:16-alpine         Up
-banco-redis              redis:7-alpine             Up
-telemetria-jaeger        jaegertracing/all-in-one   Up
-telemetria-prometheus    prom/prometheus:latest     Up
-telemetria-grafana       grafana/grafana:latest     Up
+banking-api              banking-api:latest         Up (healthy)
+banking-postgres         postgres:16-alpine         Up
+banking-redis            redis:7-alpine             Up
+telemetry-jaeger         jaegertracing/all-in-one   Up
+telemetry-prometheus     prom/prometheus:latest     Up
+telemetry-grafana        grafana/grafana:latest     Up
 ```
 
 ---
@@ -81,9 +81,9 @@ Before stressing the application, send manual requests via `curl` to confirm tha
 
 2. Simulated account balance lookup:
    ```bash
-   curl -i http://localhost:8080/api/v1/contas/1001/saldo
+   curl -i http://localhost:8080/api/v1/accounts/1001/balance
    ```
-   *Expected output:* `HTTP/1.1 200 OK` with a payload containing `conta: 1001` and `saldo`.
+   *Expected output:* `HTTP/1.1 200 OK` with a payload containing `account: 1001` and `balance`.
 
 ---
 
@@ -96,7 +96,7 @@ cat ../../scripts/lab1a.js
 
 Observe the anatomy of the script:
 * **`options`:** Defines the test intensity (10 Virtual Users - `vus: 10` for 30 seconds - `duration: '30s'`).
-* **`default function()`:** The flow executed continuously in a loop by each VU, calling `/health` and `/api/v1/contas/1001/saldo` with a 100ms think time (`sleep(0.1)`).
+* **`default function()`:** The flow executed continuously in a loop by each VU, calling `/health` and `/api/v1/accounts/1001/balance` with a 100ms think time (`sleep(0.1)`).
 
 ---
 
@@ -143,7 +143,7 @@ Upon completion, k6 prints a detailed summary table. Locate the following key me
 The lab is considered **successfully completed** when:
 * [x] The `docker compose` stack is healthy with all containers running.
 * [x] The k6 test executed without network failures (`http_req_failed: 0.00%`).
-* [x] The `/saldo` route responded with stable `http_req_duration` in the low-millisecond range (< 15ms at P95).
+* [x] The `/balance` route responded with stable `http_req_duration` in the low-millisecond range (< 15ms at P95).
 * [x] Individual validation completed in the terminal with recorded metrics: **average TPS**, **P50**, and **P95** (voluntary sharing with squad peers in chat).
 
 ---
@@ -171,9 +171,9 @@ If you finished the guided section ahead of schedule, try implementing a **smoot
    ```javascript
    export const options = {
      stages: [
-       { duration: '10s', target: 20 }, // Sobe para 20 VUs em 10s
-       { duration: '20s', target: 50 }, // Mantém 50 VUs por 20s
-       { duration: '10s', target: 0 },  // Desce suavemente para 0
+       { duration: '10s', target: 20 }, // Ramp up to 20 VUs in 10s
+       { duration: '20s', target: 50 }, // Hold 50 VUs for 20s
+       { duration: '10s', target: 0 },  // Ramp down smoothly to 0
      ],
    };
    ```

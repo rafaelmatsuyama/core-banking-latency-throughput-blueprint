@@ -3,12 +3,12 @@ import { check, sleep } from 'k6';
 import { Counter, Rate } from 'k6/metrics';
 
 // =====================================================================
-// LAB 04B: Defesa de Borda com Rate Limiting (Token Bucket)
+// LAB 04B: Edge Protection with Rate Limiting (Token Bucket)
 // =====================================================================
-// Meta: Submeter a API a uma avalanche de 100 VUs simultâneas para
-// comprovar a proteção do core bancário:
-// 1. Tráfego dentro da cota: HTTP 200 OK (< 2ms).
-// 2. Tráfego excedente: HTTP 429 Too Many Requests (< 1ms).
+// Goal: Subject the API to a 100-VU avalanche to demonstrate core banking
+// protection:
+// 1. In-quota traffic: HTTP 200 OK (< 2ms).
+// 2. Excess traffic: HTTP 429 Too Many Requests (< 1ms).
 // =====================================================================
 
 const acceptedRequests = new Counter('http_requests_accepted_200');
@@ -20,9 +20,9 @@ export const options = {
   duration: '30s',
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
   thresholds: {
-    // A latência das requisições autorizadas (200) deve permanecer em patamar excelente
+    // Authorized requests (200) must maintain healthy latency
     'http_req_duration{status:200}': ['p(99)<50'],
-    // Comprovamos que a taxa de limitação atua ativamente protegendo a borda
+    // Confirm rate limiting actively protects the edge
     'rate_limited_ratio': ['rate>0.20'],
   },
 };
@@ -30,10 +30,10 @@ export const options = {
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 
 export default function () {
-  const contaId = Math.floor(Math.random() * 100) + 1001; // Contas entre 1001 e 1100
+  const accountId = Math.floor(Math.random() * 100) + 1001; // Accounts 1001 to 1100
 
-  const res = http.get(`${BASE_URL}/api/v1/contas/${contaId}/extrato`, {
-    tags: { name: 'extrato' },
+  const res = http.get(`${BASE_URL}/api/v1/accounts/${accountId}/statement`, {
+    tags: { name: 'statement' },
   });
 
   const isAccepted = res.status === 200;
@@ -52,5 +52,5 @@ export default function () {
     rateLimitedRatio.add(1);
   }
 
-  sleep(0.02); // 20ms think time para manter rampa agressiva
+  sleep(0.02); // Aggressive 20ms think time
 }

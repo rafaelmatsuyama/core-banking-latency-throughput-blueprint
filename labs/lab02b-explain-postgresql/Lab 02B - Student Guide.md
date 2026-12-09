@@ -13,7 +13,7 @@ Upon completing this lab, you will be able to:
 1. Correlate the banking API TPS and saturation curves in **Grafana** with the database query duration metric.
 2. Connect interactively to the **PostgreSQL 16** client (`psql`) inside the database container.
 3. Understand the practical difference between `EXPLAIN` (theoretical plan estimated by the query planner) and `EXPLAIN ANALYZE` (actual execution with timing and row count measurements).
-4. Identify the critical **Sequential Scan (`Seq Scan on transacoes`)** operator and diagnose massive row discarding (`Rows Removed by Filter`).
+4. Identify the critical **Sequential Scan (`Seq Scan on transactions`)** operator and diagnose massive row discarding (`Rows Removed by Filter`).
 5. Quantify disk I/O impact and memory page consumption using `EXPLAIN (ANALYZE, BUFFERS)`.
 6. Finalize the definitive technical root-cause diagnosis of the latency incident tracked since Module 01.
 
@@ -24,7 +24,7 @@ Upon completing this lab, you will be able to:
 * Core Banking stack containers active and healthy (initialized in the previous steps).
 * Bash terminal open in Codespaces or on your local machine.
 * Web browser pointing to Grafana (`http://localhost:3000` | username: `admin` / password: `admin`).
-* `transacoes` table populated with 150,000 records in the `banco_db` database.
+* `transactions` table populated with 150,000 records in the `banking_db` database.
 
 ---
 
@@ -47,7 +47,7 @@ Before accessing the database, observe how the bottleneck manifests in the opera
    * **Local / Docker:** Navigate directly to `http://localhost:3000`.
 2. Log in with username `admin` and password `admin`.
 3. Navigate to the **Core Banking - Visão de Performance** dashboard:
-   * Observe the **Database Query Duration** panel: during load tests, while indexed routes (`/saldo`) maintain sub-millisecond latency, the `/extrato` route pushes database execution time into hundreds of milliseconds.
+   * Observe the **Database Query Duration** panel: during load tests, while indexed routes (`/balance`) maintain sub-millisecond latency, the `/statement` route pushes database execution time into hundreds of milliseconds.
    * Observe the **HikariCP Connections** panel: active connections remain blocked waiting for the database response, causing request queuing in the application.
 
 ---
@@ -56,7 +56,7 @@ Before accessing the database, observe how the bottleneck manifests in the opera
 Access the `psql` client directly inside the relational database container:
 
 ```bash
-docker exec -it banco-postgres psql -U postgres -d banco_db
+docker exec -it banking-postgres psql -U postgres -d banking_db
 ```
 
 *Expected verification:* The terminal will display the interactive PostgreSQL prompt:
@@ -64,16 +64,16 @@ docker exec -it banco-postgres psql -U postgres -d banco_db
 psql (16.x)
 Type "help" for help.
 
-banco_db=#
+banking_db=#
 ```
 
 ---
 
 ### Step 4: Audit the Volume of the Transactions Table
-Check the total number of records stored in the `transacoes` table:
+Check the total number of records stored in the `transactions` table:
 
 ```sql
-SELECT count(*) FROM transacoes;
+SELECT count(*) FROM transactions;
 ```
 
 *Expected output:*
@@ -98,9 +98,9 @@ The query planner only estimates computational cost based on table statistics (`
 
 ```sql
 EXPLAIN
-SELECT * FROM transacoes 
-WHERE conta_id = 1001 
-ORDER BY data_transacao DESC 
+SELECT * FROM transactions 
+WHERE account_id = 1001 
+ORDER BY transaction_date DESC 
 LIMIT 20;
 ```
 
@@ -111,9 +111,9 @@ This command actually executes the query on the PostgreSQL engine, timing every 
 
 ```sql
 EXPLAIN ANALYZE
-SELECT * FROM transacoes 
-WHERE conta_id = 1001 
-ORDER BY data_transacao DESC 
+SELECT * FROM transactions 
+WHERE account_id = 1001 
+ORDER BY transaction_date DESC 
 LIMIT 20;
 ```
 
@@ -128,17 +128,17 @@ Analyze the execution tree returned in the terminal:
 ---------------------------------------------------------------------------------------------------------------------------
  Limit  (cost=3285.50..3285.55 rows=20 width=78) (actual time=38.120..38.125 rows=20 loops=1)
    ->  Sort  (cost=3285.50..3289.25 rows=1500 width=78) (actual time=38.118..38.121 rows=20 loops=1)
-         Sort Key: data_transacao DESC
+         Sort Key: transaction_date DESC
          Sort Method: top-N heapsort  Memory: 27kB
-         ->  Seq Scan on transacoes  (cost=0.00..3225.00 rows=1500 width=78) (actual time=0.025..36.850 rows=1480 loops=1)
-               Filter: (conta_id = 1001)
+         ->  Seq Scan on transactions  (cost=0.00..3225.00 rows=1500 width=78) (actual time=0.025..36.850 rows=1480 loops=1)
+               Filter: (account_id = 1001)
                Rows Removed by Filter: 148520
  Planning Time: 0.185 ms
  Execution Time: 38.165 ms
 ```
 
 #### 🔍 Decoding the critical indicators:
-1. **`Seq Scan on transacoes` (Sequential Scan):** The database found no index on the `conta_id` column. Consequently, it was forced to scan the entire table from the first to the last physical data block.
+1. **`Seq Scan on transactions` (Sequential Scan):** The database found no index on the `account_id` column. Consequently, it was forced to scan the entire table from the first to the last physical data block.
 2. **`Rows Removed by Filter: 148520` (Massive Discarding):**
    * To locate roughly 1,480 transactions for account 1001 and return the 20 most recent ones, PostgreSQL had to read and **discard over 148,000 rows from memory on every single request**!
 3. **Load Test Multiplication (k6):**
@@ -149,20 +149,20 @@ Analyze the execution tree returned in the terminal:
 
 ### Step 7: The Engineering Verdict
 The root cause investigated since Module 01 is now mathematically proven:
-* **Problem:** Missing index on the `conta_id` column in the `transacoes` table.
+* **Problem:** Missing index on the `account_id` column in the `transactions` table.
 * **Symptom:** Sequential Scan reading and discarding ~150k records per query.
 * **Impact:** Banking SLO breach ($P99 > 600\text{ms}$).
-* **Definitive Fix:** Create a composite index on `(conta_id, data_transacao DESC)` to turn the `Seq Scan` into a surgical `Index Scan` (covered in **Lab 03A**).
+* **Definitive Fix:** Create a composite index on `(account_id, transaction_date DESC)` to turn the `Seq Scan` into a surgical `Index Scan` (covered in **Lab 03A**).
 
 ---
 
 ## 🧪 Validation & Acceptance Criteria
 
 The lab is considered **successfully completed** when:
-* [x] Interactive connection to PostgreSQL was successfully established on the `banco_db` database.
-* [x] The 150,000-row count in the `transacoes` table was verified.
+* [x] Interactive connection to PostgreSQL was successfully established on the `banking_db` database.
+* [x] The 150,000-row count in the `transactions` table was verified.
 * [x] The `EXPLAIN ANALYZE` command was executed on the statement query for account 1001.
-* [x] The `Seq Scan on transacoes` operator and the `Rows Removed by Filter` metric (> 140,000 rows) were located and recorded.
+* [x] The `Seq Scan on transactions` operator and the `Rows Removed by Filter` metric (> 140,000 rows) were located and recorded.
 * [x] The correlation between row discarding in Postgres and the SLO violation in k6 was understood.
 
 ---
@@ -193,9 +193,9 @@ In PostgreSQL, the `BUFFERS` option audits exactly how many 8 KB pages were read
 1. Inside `psql`, execute:
    ```sql
    EXPLAIN (ANALYZE, BUFFERS)
-   SELECT * FROM transacoes 
-   WHERE conta_id = 1001 
-   ORDER BY data_transacao DESC 
+   SELECT * FROM transactions 
+   WHERE account_id = 1001 
+   ORDER BY transaction_date DESC 
    LIMIT 20;
    ```
 2. Inspect the buffers line in the execution plan:
@@ -211,18 +211,18 @@ Want to see what happens in Module 03 once we apply the proper relational index?
 
 1. Create a temporary index in `psql`:
    ```sql
-   CREATE INDEX idx_temp_extrato ON transacoes (conta_id, data_transacao DESC);
+   CREATE INDEX idx_temp_statement ON transactions (account_id, transaction_date DESC);
    ```
 2. Re-run `EXPLAIN ANALYZE`:
    ```sql
    EXPLAIN ANALYZE
-   SELECT * FROM transacoes WHERE conta_id = 1001 ORDER BY data_transacao DESC LIMIT 20;
+   SELECT * FROM transactions WHERE account_id = 1001 ORDER BY transaction_date DESC LIMIT 20;
    ```
 3. Witness the database engineering breakthrough:
-   * The `Seq Scan` disappears and is replaced by an **`Index Scan using idx_temp_extrato`**.
+   * The `Seq Scan` disappears and is replaced by an **`Index Scan using idx_temp_statement`**.
    * `Execution Time` drops from ~38ms to **under 0.08ms** (more than 400x faster!).
    * `Rows Removed by Filter` becomes **0**!
 4. **Drop the temporary index** so you do not invalidate the Module 03 lab environment:
    ```sql
-   DROP INDEX idx_temp_extrato;
+   DROP INDEX idx_temp_statement;
    ```
